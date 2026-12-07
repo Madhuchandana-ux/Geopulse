@@ -17,12 +17,15 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -155,6 +158,51 @@ public class GlobalExceptionHandler {
             "Forbidden",
             "You do not have permission to perform this action.",
             "FORBIDDEN",
+            request,
+            List.of()
+        );
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ProblemDetail handleMethodNotSupported(
+        HttpRequestMethodNotSupportedException ex,
+        HttpServletRequest request
+    ) {
+        return buildProblem(
+            HttpStatus.METHOD_NOT_ALLOWED,
+            URI.create("https://geopulse.dev/errors/method-not-allowed"),
+            "Method Not Allowed",
+            ex.getMessage(),
+            "METHOD_NOT_ALLOWED",
+            request,
+            List.of()
+        );
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ProblemDetail handleMediaTypeNotSupported(
+        HttpMediaTypeNotSupportedException ex,
+        HttpServletRequest request
+    ) {
+        return buildProblem(
+            HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+            URI.create("https://geopulse.dev/errors/unsupported-media-type"),
+            "Unsupported Media Type",
+            ex.getMessage(),
+            "UNSUPPORTED_MEDIA_TYPE",
+            request,
+            List.of()
+        );
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ProblemDetail handleResourceNotFound(NoResourceFoundException ex, HttpServletRequest request) {
+        return buildProblem(
+            HttpStatus.NOT_FOUND,
+            URI.create("https://geopulse.dev/errors/not-found"),
+            "Not Found",
+            ex.getMessage(),
+            "NOT_FOUND",
             request,
             List.of()
         );

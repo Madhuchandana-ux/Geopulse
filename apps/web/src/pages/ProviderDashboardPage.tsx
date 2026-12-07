@@ -128,7 +128,6 @@ export function ProviderDashboardPage() {
         latitude: coords.lat,
         longitude: coords.lng,
         accuracy: coords.accuracy,
-        recordedAt: new Date().toISOString(),
       }),
     onSuccess: (res) => {
       setLastLocResult(res);

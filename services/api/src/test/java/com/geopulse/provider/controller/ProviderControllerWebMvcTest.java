@@ -474,6 +474,21 @@ class ProviderControllerWebMvcTest {
             .andExpect(jsonPath("$.errorCode").value("BOOKING_PROVIDER_MISMATCH"));
     }
 
+    @Test
+    void updateLocationShouldReturnMethodNotAllowedForPost() throws Exception {
+        UUID providerUserId = UUID.randomUUID();
+        String providerJwt = jwtService.generateAccessToken(providerUserId, "pro@example.com", UserRole.PROVIDER);
+
+        mockMvc.perform(post("/api/v1/providers/me/location")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + providerJwt)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    { "latitude": 12.9716, "longitude": 77.5946 }
+                    """))
+            .andExpect(status().isMethodNotAllowed())
+            .andExpect(jsonPath("$.errorCode").value("METHOD_NOT_ALLOWED"));
+    }
+
     private static ProviderProfileResponse sampleProfile(
         UUID providerId,
         UUID userId,

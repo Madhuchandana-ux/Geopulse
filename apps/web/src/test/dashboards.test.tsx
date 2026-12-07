@@ -171,6 +171,11 @@ describe('Customer & Provider Dashboards', () => {
 
     await user.click(screen.getByRole('button', { name: /send ping/i }));
     await waitFor(() => expect(locationSpy).toHaveBeenCalledTimes(1));
+    expect(locationSpy).toHaveBeenCalledWith({
+      latitude: 12.9716,
+      longitude: 77.5946,
+      accuracy: 10,
+    });
     expect(screen.getByText(/tdr1y9t/i)).toBeInTheDocument();
   });
 });
