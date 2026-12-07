@@ -21,7 +21,7 @@
 ## 2. Completed Engineering Phases
 
 - [x] **Local Demo Readiness Automation:** Created Windows PowerShell [start-local.ps1](scripts/start-local.ps1), [stop-local.ps1](scripts/stop-local.ps1), [backup-db.ps1](scripts/backup-db.ps1), and [restore-db.ps1](scripts/restore-db.ps1) for cloud-free local operation while preserving persistent database volumes.
-- [x] **Idempotent Interview Demo Seeding (`demo & !prod`):** Added `DemoDataSeeder` + `DemoDataSeederTest` seeding 1 Customer, 3 Online Verified providers, 1 Offline Verified provider, 1 Pending provider, Admin reuse, 3 bookings (`COMPLETED`, `PROVIDER_EN_ROUTE`, `REQUESTED`), history, notifications, audit log, and Redis Geohash bucket sync without touching `prod`.
+- [x] **Idempotent Interview Demo Seeding (`demo & !prod`):** Added `DemoDataSeeder` + `DemoDataSeederTest` seeding 1 Customer, 3 Online Verified providers, 1 Offline Verified provider, 1 Pending provider, Admin reuse, 4 bookings (`COMPLETED`, `PROVIDER_EN_ROUTE`, `IN_PROGRESS`, `REQUESTED`), history, notifications, audit log, and Redis Geohash bucket sync without touching `prod`.
 - [x] **Frontend Reliability States:** Added session-restore loading state in `App.tsx`, error state in `NotificationBell.tsx`, WS disconnected/reconnecting notice in `LiveTrackingPanel.tsx`, and tab loading/empty states in `AdminDashboardPage.tsx`.
 - [x] **Interview Playbook & Docs:** Created [INTERVIEW_DEMO.md](INTERVIEW_DEMO.md) (5-min & 10-min scripts, Incognito role-switching guide, troubleshooting, Q&A) and updated [README.md](README.md).
 - [x] **Redis & Kafka Resilience:** Verified Redis cache hit/miss/TTL/invalidation, hot-geo eviction, `429` rate limiting, Redis outage fallback, Kafka outbox `PENDING -> RETRY -> FAILED -> admin retry -> PUBLISHED`, and `processed_events` deduplication.
@@ -32,7 +32,7 @@
 ## 3. Verification Metrics
 
 - **Backend Unit & WebMvc Suite (`services/api`):** `mvnw.cmd test` — **96 tests run, 0 failures, 0 errors, 0 skipped** across 23 test classes.
-- **Frontend (`apps/web`):** `npm run typecheck` passed, `npm test` passed (**5 test files, 12 tests passed**), `npm run build` passed, `npm audit --omit=dev` reported **0 vulnerabilities**.
+- **Frontend (`apps/web`):** `npm run typecheck` passed, `npm test` passed (**5 test files, 13 tests passed**), `npm run build` passed, `npm audit --omit=dev` reported **0 vulnerabilities**.
 - **k6 Local Benchmark (`perf/k6/geopulse-mvp-load.js`):**
   - Throughput: `8.70 req/s` (`320` requests, `0.00%` error rate, `455/455` checks passed)
   - Overall latency: `p50 = 80.72 ms`, `p95 = 778.98 ms` (includes `BCrypt-12` login), `p99 = 1.23 s`

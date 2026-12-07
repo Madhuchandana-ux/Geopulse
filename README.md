@@ -4,8 +4,10 @@
 
 **Real-Time Location Discovery & Intelligent Local Service Dispatch Platform**
 
-- **Live Frontend (Vercel):** https://geopulse-neon-ten.vercel.app
-- **Live Backend API (Railway):** https://charming-bravery-production-db122af6.up.railway.app
+- **Authoritative Interview Demo:** Runs **100% locally** via `.\scripts\start-local.ps1` (`http://localhost:5173` + Docker Compose PostgreSQL, Redis, and Kafka KRaft) with zero dependency on Railway or cloud services.
+- **Temporary Trial Hosted Preview (Availability Not Guaranteed):**
+  - Frontend (Vercel): https://geopulse-neon-ten.vercel.app
+  - Backend (Railway Trial): https://charming-bravery-production-db122af6.up.railway.app *(free trial deployment only — omits Redis & Kafka and may expire or sleep; use the local stack for complete feature verification).*
 
 GeoPulse is a full-stack service dispatch platform connecting customers with verified nearby service providers using Geohash spatial indexing, idempotent booking workflows, transactional outbox event streaming via Apache Kafka, and authenticated real-time STOMP WebSocket tracking.
 
@@ -25,16 +27,32 @@ GeoPulse solves this with a Java 21 / Spring Boot 3 modular monolith backed by P
 
 ## Architecture
 
+### Authoritative Local Architecture (Full Feature Stack)
+
 ```mermaid
 flowchart LR
-    Web["React + TypeScript + Leaflet SPA<br/>(apps/web -> Vercel)"] -->|HTTPS REST /api/v1| Api["Spring Boot 3.5 Modular Monolith<br/>(services/api -> Railway)"]
-    Web -->|WSS STOMP /ws| Api
-
-    Api -->|JPA + Flyway V1-V7| Pg[("PostgreSQL 16/18<br/>Users, Providers, Bookings,<br/>Outbox, Notifications, Audits")]
-    Api -->|Hot Geo, Cache, Rate Limit| Redis[("Redis 7")]
-    Api -->|OutboxRelayScheduler<br/>ProducerRecord + Headers| Kafka[("Apache Kafka 3.9 KRaft")]
-    Kafka -->|NotificationEventConsumer<br/>processed_events Idempotency| Api
+    subgraph Local["Complete Local Stack (Docker Compose + Localhost — No Cloud Needed)"]
+        WebL["React + TypeScript + Leaflet SPA<br/>(http://localhost:5173 Vite Dev Proxy)"]
+        WebL -->|"REST /api/v1 & WS /ws"| ApiL["Spring Boot 3.5 Modular Monolith<br/>(http://localhost:8080, profile: default,demo)"]
+        ApiL -->|"JPA + Flyway V1-V7"| PgL[("PostgreSQL 16 (:5432)<br/>Users, Providers, Bookings,<br/>Outbox, Notifications, Audits")]
+        ApiL -->|"Hot Geo Sets, Cache, Rate Limit"| RedisL[("Redis 7 (:6379)")]
+        ApiL -->|"OutboxRelayScheduler<br/>ProducerRecord + Headers"| KafkaL[("Apache Kafka 3.9 KRaft (:9092)")]
+        KafkaL -->|"NotificationEventConsumer<br/>processed_events Idempotency"| ApiL
+    end
 ```
+
+### Hosted Trial Topology (Vercel + Railway Free Tier)
+
+```mermaid
+flowchart LR
+    subgraph Cloud["Temporary Hosted Trial (PostgreSQL Fallback Only)"]
+        WebC["Vercel SPA"] -->|"HTTPS /api/v1 & WSS /ws"| ApiC["Railway API (prod profile,<br/>KAFKA_LISTENER_AUTO_STARTUP=false)"]
+        ApiC -->|"JDBC + Flyway V1-V7<br/>(Geo & Readiness Fallback)"| PgC[("Railway Managed PostgreSQL")]
+    end
+```
+
+> [!NOTE]
+> Railway free-tier hosting provisions PostgreSQL only (no cloud Redis or managed Kafka). Full Redis hot-geo caching/rate-limiting and Kafka transactional outbox execution are demonstrated locally via Docker Compose.
 
 Further architecture notes: [ARCHITECTURE.md](docs/ARCHITECTURE.md) and [system-design.md](docs/architecture/system-design.md).
 
@@ -83,65 +101,71 @@ See [DATABASE.md](docs/DATABASE.md) and [ER-DIAGRAM.md](docs/database/ER-DIAGRAM
 
 ---
 
-## Prerequisites (Local Windows Demo)
+## Running GeoPulse Without Railway
 
-- **Docker Desktop** (running with Linux containers enabled)
-- **Java 21 (Eclipse Adoptium Temurin)** (`mvnw.cmd` Maven Wrapper is included in `services/api/`)
-- **Node.js 20+ & npm** (for `apps/web` React/Vite frontend)
-- **Git / PowerShell 5.1+**
+GeoPulse runs **completely independently on Windows (`D:\GeoPulse`)** with Docker Compose, Java 21, and Node.js — even if Railway trial credits expire or all cloud services are deleted.
 
----
+### Fresh Windows Machine Prerequisites & Required Ports
 
-## One-Command Local Setup & Startup (`D:\GeoPulse`)
+- **Git** (`git --version`)
+- **Docker Desktop** running with Linux containers (`docker info` & `docker compose version`)
+- **Java 21 (Eclipse Adoptium Temurin)** (`java -version` >= 21; included `services/api/mvnw.cmd` downloads Maven dependencies cleanly on first build)
+- **Node.js 20+ & npm** (`node -v`, `npm -v`)
+- **Required local ports:** `5173` (Vite SPA + API/WS proxy), `8080` (Spring Boot API), `5432` (PostgreSQL 16), `6379` (Redis 7), `9092` (Kafka 3.9 KRaft)
 
-To run GeoPulse completely locally with **zero dependency on Railway or cloud services**:
+> [!IMPORTANT]
+> **First-Time vs Offline Readiness:** Initial `npm install`, Maven build, and `docker compose up` require internet once to download npm/Maven packages and Docker images. After dependencies and Docker images are cached locally, the entire GeoPulse demo runs without Railway or any cloud service. (Only external OpenStreetMap PNG basemap tiles require internet; GeoPulse API, DB, Redis, Kafka, STOMP WebSockets, and Leaflet map overlays/markers work offline.)
+
+### One-Command Startup & Shutdown (`D:\GeoPulse`)
 
 ```powershell
-# 1. Start PostgreSQL, Redis, Kafka (KRaft), Backend API (default,demo), and React/Vite Frontend
+# 1. Start PostgreSQL, Redis, Kafka (KRaft), Spring Boot (default,demo), and Vite Frontend
 .\scripts\start-local.ps1
 
-# 2. Stop backend and frontend processes safely (preserves database volumes)
+# 2. Stop backend and frontend processes safely (preserves persistent Docker volumes)
 .\scripts\stop-local.ps1
-# Optional: also pause Docker infrastructure without deleting volumes
+
+# Optional: also pause Docker containers without deleting database volumes
 .\scripts\stop-local.ps1 -StopContainers
 ```
 
-What `.\scripts\start-local.ps1` automates:
-1. Verifies Docker Desktop is running and creates `infra/docker/.env` and gitignored `.env.local` on first run (never overwriting existing files or committed secrets).
-2. Starts `geopulse-postgres`, `geopulse-redis`, `geopulse-kafka` (KRaft), and `geopulse-kafka-init`, waiting for every healthcheck.
-3. Launches Spring Boot (`services/api`) on `http://localhost:8080` with `SPRING_PROFILES_ACTIVE=default,demo`, seeding idempotent interview demo data and warming Redis Geohash buckets.
-4. Launches Vite/React (`apps/web`) on `http://localhost:5173` proxying `/api` and `/ws` directly to `http://localhost:8080`.
+What `.\scripts\start-local.ps1` does automatically:
+1. Checks Docker Desktop, Docker Compose v2, Java 21+, Node.js, and npm upfront with actionable errors.
+2. Creates `infra/docker/.env` and gitignored `.env.local` on first run (never overwriting existing credentials), and scrubs cloud/Railway/Vercel env vars so Vite routes `/api/v1` and `/ws` strictly through the local proxy (`http://localhost:8080`).
+3. Starts `geopulse-postgres`, `geopulse-redis`, `geopulse-kafka`, and `geopulse-kafka-init`, waiting for every healthcheck (`healthy`).
+4. Automatically builds/rebuilds `services/api/target/api-0.1.0-SNAPSHOT.jar` when missing or stale, starts Spring Boot (`SPRING_PROFILES_ACTIVE=default,demo`) on `http://localhost:8080`, seeds idempotent local demo data, and starts Vite on `http://localhost:5173`.
+5. Verifies `/actuator/health` (`UP`) and `http://localhost:5173` (`200`) without printing secrets to terminal logs.
 
-### Interview Demo Credentials & Accounts
+### Interview Demo Accounts & Safe Credential Retrieval
 
-Demo seeding runs **only** under the local `demo` profile (explicitly disabled under `prod`), reusing existing accounts if present and reading the password from `.env.local` (`GEOPULSE_DEMO_PASSWORD`):
+Demo seeding runs **only** when `SPRING_PROFILES_ACTIVE` includes `demo` (and is explicitly blocked if `prod` is active), reuses existing accounts cleanly, and reads `GEOPULSE_DEMO_PASSWORD` from gitignored `.env.local`:
 
 ```powershell
 # Retrieve your generated local demo password privately before an interview:
 Select-String -Path .env.local -Pattern "GEOPULSE_DEMO_PASSWORD|BOOTSTRAP_ADMIN"
 ```
 
-| Role | Email | Initial State Seeded Locally |
+| Role | Email | Initial Seeded State |
 | :--- | :--- | :--- |
 | **Admin** | `admin@geopulse.local` | Active administrator (`Admin Console`, audit logs, category & outbox ops) |
-| **Customer** | `customer.demo@geopulse.local` | `Asha Verma` — 3 seeded bookings (`COMPLETED`, `PROVIDER_EN_ROUTE`, `REQUESTED`) |
+| **Customer** | `customer.demo@geopulse.local` | `Asha Verma` — 4 seeded bookings (`COMPLETED`, `PROVIDER_EN_ROUTE`, `IN_PROGRESS`, `REQUESTED`) |
 | **Provider (Online 1)** | `provider.online1@geopulse.local` | `Bengaluru Rapid Plumbing & Electrical` (`VERIFIED`, `ONLINE`, `12.9716, 77.5946`) |
 | **Provider (Online 2)** | `provider.online2@geopulse.local` | `Indiranagar Precision HVAC & Appliances` (`VERIFIED`, `ONLINE`, `12.9784, 77.6408`) |
 | **Provider (Online 3)** | `provider.online3@geopulse.local` | `Koramangala Swift Roadside & Locksmith` (`VERIFIED`, `ONLINE`, `12.9352, 77.6245`) |
-| **Provider (Offline)** | `provider.offline@geopulse.local` | `Jayanagar After-Hours Plumbing` (`VERIFIED`, `OFFLINE` — excluded from live search) |
-| **Provider (Pending)** | `provider.pending@geopulse.local` | `HSR Metro Electrical & HVAC` (`PENDING` — ready for live Admin verification) |
+| **Provider (Offline)** | `provider.offline@geopulse.local` | `Jayanagar After-Hours Plumbing` (`VERIFIED`, `OFFLINE` — excluded from discovery) |
+| **Provider (Pending)** | `provider.pending@geopulse.local` | `HSR Metro Electrical & HVAC` (`PENDING` — ready for Admin verification) |
 
-### Full Demo Walkthrough Guide
+### 5-Minute & 10-Minute Demo Walkthrough
 
-See [INTERVIEW_DEMO.md](INTERVIEW_DEMO.md) for the **5-minute** and **10-minute** interview demo scripts, multi-browser role switching (`Regular` vs `Incognito`), expected UI/API outputs, troubleshooting steps, and Q&A.
+See **[INTERVIEW_DEMO.md](INTERVIEW_DEMO.md)** for the full **5-minute** and **10-minute** interview scripts, multi-browser role switching (`Regular` vs `Incognito`), expected UI/API outputs, architecture deep-dive, and failure troubleshooting.
 
 ### Database Backup & Restore (Local PostgreSQL)
 
 ```powershell
-# Create a timestamped SQL backup under backups/ (gitignored)
+# Create a timestamped SQL backup under backups/ (gitignored, non-overwriting)
 .\scripts\backup-db.ps1
 
-# Restore the latest local backup interactively (or add -Force for non-interactive)
+# Restore the latest local backup (interactive confirmation; add -Force to automate)
 .\scripts\restore-db.ps1 -Latest
 ```
 
@@ -233,7 +257,7 @@ cd services/api
 ```
 Covers domain services, state machine transitions, idempotency, Geohash distance logic, Redis cache/rate-limiter/hot-geo fallback, Kafka outbox retry/backoff/consumer idempotency, WebSocket STOMP auth, and `@WebMvcTest` RBAC/CSRF/security header enforcement.
 
-#### Frontend (`apps/web`) — `5 test files, 12 tests passed`, `tsc` & `vite build` green, `npm audit --omit=dev` 0 vulnerabilities
+#### Frontend (`apps/web`) — `5 test files, 13 tests passed`, `tsc` & `vite build` green, `npm audit --omit=dev` 0 vulnerabilities
 ```powershell
 cd apps/web
 npm run typecheck
@@ -241,15 +265,15 @@ npm test
 npm run build
 ```
 
-### Local Infrastructure Verification (PostgreSQL, Redis & Kafka)
+### End-to-End Local Stack Verification (Manual / Scripted Harness)
 
 Verified against local Docker Compose (`postgres:16-alpine`, `redis:7-alpine`, `apache/kafka:3.9.0` KRaft):
 - **Redis Caching, Hot-Geo & Rate Limiting:** Category caching (`cache:categories:active`, TTL `600s`) and admin invalidation; provider Geohash bucket indexing (`geo:bucket:<catId>:<geohash5>`) and eviction on `OFFLINE`; login fixed-window rate limiting (`429 RATE_LIMIT_EXCEEDED` after 15 failed attempts/min); graceful fallback when Redis stops (`503` readiness while REST/DB fallback continues serving `200`) and automatic recovery.
 - **Kafka Transactional Outbox & Idempotency:** Verified `outbox_events` (`PENDING -> PUBLISHED`) across admin verification (`geopulse.admin.events`) and booking lifecycle events (`geopulse.booking.events`), consumer group `geopulse-api-cg` commit (`LAG = 0`), in-app notification persistence (`/api/v1/notifications`), duplicate Kafka replay deduplication via `processed_events` (`ON CONFLICT DO NOTHING`), broker outage `RETRY -> FAILED` transitions with bounded `max.block.ms=5000` / `delivery.timeout.ms=5000`, and manual `POST /api/v1/admin/outbox/{eventId}/retry` recovery.
 
-### Local Performance Benchmark (`grafana/k6`)
+### Local Performance Benchmark (`grafana/k6` — Laptop Reference Only)
 
-Executed with [`perf/k6/geopulse-mvp-load.js`](perf/k6/geopulse-mvp-load.js) against local Spring Boot + Docker Compose (`postgres`, `redis`, `kafka`) over a 30-second concurrent window (**never run against production**):
+Executed with [`perf/k6/geopulse-mvp-load.js`](perf/k6/geopulse-mvp-load.js) against **local Windows laptop Spring Boot + Docker Compose** (`postgres`, `redis`, `kafka`) over a 30-second concurrent window. These numbers reflect local single-machine behavior under concurrent test load — **not production capacity guarantees**:
 
 ```powershell
 docker run --rm --add-host=host.docker.internal:host-gateway `
@@ -302,12 +326,12 @@ docker run --rm --add-host=host.docker.internal:host-gateway `
 
 ---
 
-## Hosted Deployment Notes & Known Limitations
+## Hosted Trial Notes & Known Limitations
 
-- **Live Deployment:** The hosted Vercel frontend (`https://geopulse-neon-ten.vercel.app`) and Railway backend (`https://charming-bravery-production-db122af6.up.railway.app`) run full authentication, provider verification, booking lifecycle, REST location updates, and WSS STOMP tracking on managed PostgreSQL.
-- **Managed Redis & Kafka on Free Tier:** Managed cloud Redis and Kafka are not provisioned on the hosted free tier; Railway runs with `KAFKA_LISTENER_AUTO_STARTUP=false` and PostgreSQL fallback (`/actuator/health/liveness` returns `200`, while `/actuator/health` reports `503` due to missing Redis). Full Redis caching/rate-limiting and Kafka outbox/consumer execution are verified locally via Docker Compose.
+- **Temporary Hosted Trial Deployment:** Vercel (`https://geopulse-neon-ten.vercel.app`) and Railway (`https://charming-bravery-production-db122af6.up.railway.app`) are a **temporary trial deployment**; Railway credits/uptime are not guaranteed long-term. Always treat the local `.\scripts\start-local.ps1` environment as the authoritative demo.
+- **No Cloud Redis or Kafka on Railway Trial:** Managed Redis and Kafka are omitted from the free Railway environment; Railway runs with `KAFKA_LISTENER_AUTO_STARTUP=false` and PostgreSQL discovery/readiness fallback (`/actuator/health/liveness` returns `200`, while `/actuator/health` reports `503` without Redis). Complete Redis and Kafka behavior is verified locally via Docker Compose.
 - **Single-Instance STOMP Broker:** WebSocket STOMP uses Spring's in-memory simple broker; horizontal scaling beyond 1 API instance requires adding Redis Pub/Sub or an external STOMP broker relay.
-- **CI/CD & Test Scope:** GitHub Actions (`.github/workflows/ci.yml`) validates backend Maven tests/build, frontend typecheck/Vitest/build/`npm audit`, Docker image build, and secret hygiene on every push and PR; automated Playwright browser E2E against live containers is deferred post-MVP.
+- **CI/CD & Test Scope:** Automated Maven (`@WebMvcTest`/unit) and Vitest suites run in GitHub Actions (`.github/workflows/ci.yml`), while full multi-container end-to-end REST/STOMP/Redis/Kafka workflows are verified via local Node/PowerShell integration harnesses; automated browser Playwright CI is deferred post-MVP.
 
 ---
 
