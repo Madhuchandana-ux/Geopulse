@@ -30,6 +30,10 @@ spring:
       sasl.mechanism: ${KAFKA_SASL_MECHANISM:SCRAM-SHA-256}
 
 management:
+  endpoints:
+    web:
+      exposure:
+        include: ${MANAGEMENT_WEB_EXPOSURE:health,info}
   endpoint:
     health:
       show-details: ${HEALTH_SHOW_DETAILS:never}

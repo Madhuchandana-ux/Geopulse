@@ -125,12 +125,29 @@ class AuthControllerWebMvcTest {
                 .header(HttpHeaders.REFERER, "https://evil.example.com/csrf.html"))
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.errorCode").value("CSRF_REFERER_MISMATCH"));
+
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                .header(HttpHeaders.REFERER, "about:blank"))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.errorCode").value("CSRF_REFERER_INVALID"));
+
+        mockMvc.perform(post("/api/v1/auth/logout")
+                .header(HttpHeaders.ORIGIN, "https://evil.example.com"))
+            .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/auth/logout")
+                .header(HttpHeaders.REFERER, "https://evil.example.com/csrf.html"))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.errorCode").value("CSRF_REFERER_MISMATCH"));
     }
 
     @Test
-    void meShouldRequireAuthenticationAndAcceptValidJwt() throws Exception {
+    void meShouldRequireAuthenticationAndAcceptValidJwtAndEmitSecurityHeaders() throws Exception {
         mockMvc.perform(get("/api/v1/auth/me"))
             .andExpect(status().isUnauthorized())
+            .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+            .andExpect(header().string("X-Frame-Options", "DENY"))
+            .andExpect(header().string("Referrer-Policy", "strict-origin-when-cross-origin"))
             .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
 
         UUID userId = UUID.randomUUID();
@@ -142,5 +159,25 @@ class AuthControllerWebMvcTest {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.email").value("asha@example.com"));
+    }
+
+    @Test
+    void loginShouldIgnoreRawSpoofedXForwardedForAndUseRemoteAddr() throws Exception {
+        UUID id = UUID.randomUUID();
+        var summary = new UserSummaryDto(id, "asha@example.com", "Asha Verma", null, UserRole.CUSTOMER, UserStatus.ACTIVE, Instant.now());
+        var session = new AuthService.IssuedSession(new AuthResponse("jwt-token", 900, summary), "opaque-refresh");
+        when(authService.login(any(), org.mockito.ArgumentMatchers.eq("127.0.0.1"), any())).thenReturn(session);
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                .header("X-Forwarded-For", "203.0.113.99")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "email": "asha@example.com",
+                      "password": "StrongPassword!123"
+                    }
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.accessToken").value("jwt-token"));
     }
 }

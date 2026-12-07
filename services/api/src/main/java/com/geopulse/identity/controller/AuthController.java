@@ -138,6 +138,9 @@ public class AuthController {
         if (referer != null && !referer.isBlank()) {
             try {
                 URI uri = URI.create(referer);
+                if (uri.getScheme() == null || uri.getAuthority() == null) {
+                    throw new ForbiddenException("CSRF_REFERER_INVALID", "Invalid Referer header.");
+                }
                 String refererOrigin = uri.getScheme() + "://" + uri.getAuthority();
                 if (!allowedOrigins.contains(refererOrigin)) {
                     throw new ForbiddenException("CSRF_REFERER_MISMATCH", "Referer origin is not allowed.");
@@ -149,10 +152,6 @@ public class AuthController {
     }
 
     private String extractClientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
-        }
         return request.getRemoteAddr();
     }
 }
