@@ -311,6 +311,31 @@ public class DemoDataSeeder implements ApplicationRunner {
             "You have a new booking request GP-DEMO-0003."
         );
 
+        BookingEntity inProgressBooking = ensureBooking(
+            "GP-DEMO-0004",
+            customer.getId(),
+            p2.getId(),
+            appliance.getId(),
+            BookingStatus.IN_PROGRESS,
+            "77 12th Main Road, HAL 2nd Stage, Indiranagar, Bengaluru",
+            12.9719,
+            77.6412,
+            "Refrigerator compressor relay replacement in progress.",
+            new BigDecimal("60.00"),
+            now.minus(50, ChronoUnit.MINUTES),
+            now.minus(15, ChronoUnit.MINUTES),
+            null,
+            customer.getId(),
+            p2User.getId()
+        );
+        ensureNotification(
+            customer.getId(),
+            inProgressBooking.getId(),
+            "BOOKING_IN_PROGRESS",
+            "Service Started",
+            "Work has started for GP-DEMO-0004."
+        );
+
         ensureAuditLog(
             admin.getId(),
             "PROVIDER_VERIFICATION_UPDATED",

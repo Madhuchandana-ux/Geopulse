@@ -170,10 +170,10 @@ class DemoDataSeederTest {
         seeder.run(new DefaultApplicationArguments());
 
         verify(userRepository, times(7)).save(any(UserEntity.class));
-        verify(bookingRepository, times(3)).save(any(BookingEntity.class));
+        verify(bookingRepository, times(4)).save(any(BookingEntity.class));
         verify(hotGeoCache, times(3)).updateHotLocation(any(), anyList(), anyDouble(), anyDouble(), anyString(), any());
         verify(adminAuditLogRepository, times(1)).save(any(AdminAuditLogEntity.class));
-        verify(notificationRepository, times(3)).save(any(NotificationEntity.class));
+        verify(notificationRepository, times(4)).save(any(NotificationEntity.class));
     }
 
     @Test
