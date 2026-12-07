@@ -21,7 +21,13 @@ const queryClient = new QueryClient({
 function HomeRedirect() {
   const { user, isInitializing } = useAuth();
   if (isInitializing) {
-    return null;
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center" role="status" aria-live="polite">
+        <div className="rounded-lg border border-slate-200 bg-white px-6 py-4 text-sm font-medium text-slate-600 shadow-sm">
+          Restoring session...
+        </div>
+      </div>
+    );
   }
   if (!user) {
     return <Navigate to="/login" replace />;

@@ -73,6 +73,11 @@ export function NotificationBell() {
 
           <div className="mt-2 max-h-80 space-y-2 overflow-y-auto">
             {listQuery.isLoading && <p className="p-3 text-xs text-slate-500">Loading notifications...</p>}
+            {listQuery.isError && (
+              <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-800">
+                Unable to load notifications right now.
+              </p>
+            )}
             {listQuery.data && listQuery.data.items.length === 0 && (
               <p className="p-4 text-center text-xs text-slate-500">No notifications yet.</p>
             )}

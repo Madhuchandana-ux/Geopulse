@@ -125,6 +125,17 @@ export function LiveTrackingPanel({ booking, onClose }: LiveTrackingPanelProps) 
         </div>
       )}
 
+      {isTrackable && (connectionState === 'reconnecting' || connectionState === 'disconnected') && (
+        <div
+          role="status"
+          className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+        >
+          {connectionState === 'reconnecting'
+            ? 'Live tracking connection interrupted — attempting automatic STOMP reconnect...'
+            : 'WebSocket live tracking is currently disconnected. Use Sync to refresh the latest booking status.'}
+        </div>
+      )}
+
       {isTrackable && isStale && (
         <div
           role="status"

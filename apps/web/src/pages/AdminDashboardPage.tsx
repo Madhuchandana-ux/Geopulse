@@ -274,6 +274,9 @@ export function AdminDashboardPage() {
 
           <ErrorAlert error={providersQuery.error || verifyMutation.error} className="mt-3" />
 
+          {providersQuery.isLoading && (
+            <p className="mt-4 text-sm text-slate-500">Loading providers...</p>
+          )}
           {providersQuery.data && providersQuery.data.items.length === 0 && (
             <p className="mt-4 text-sm text-slate-500">No providers match this verification filter.</p>
           )}
@@ -335,6 +338,12 @@ export function AdminDashboardPage() {
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="text-lg font-bold text-slate-900">User Accounts</h2>
           <ErrorAlert error={usersQuery.error || userStatusMutation.error} className="mt-3" />
+          {usersQuery.isLoading && (
+            <p className="mt-4 text-sm text-slate-500">Loading user accounts...</p>
+          )}
+          {usersQuery.data && usersQuery.data.items.length === 0 && (
+            <p className="mt-4 text-sm text-slate-500">No user accounts found.</p>
+          )}
           <div className="mt-4 space-y-2.5">
             {usersQuery.data?.items.map((u) => (
               <div
@@ -475,6 +484,12 @@ export function AdminDashboardPage() {
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="text-lg font-bold text-slate-900">All Bookings</h2>
           <ErrorAlert error={bookingsQuery.error} className="mt-3" />
+          {bookingsQuery.isLoading && (
+            <p className="mt-4 text-sm text-slate-500">Loading bookings...</p>
+          )}
+          {bookingsQuery.data && bookingsQuery.data.items.length === 0 && (
+            <p className="mt-4 text-sm text-slate-500">No bookings recorded yet.</p>
+          )}
           <div className="mt-4 space-y-2.5">
             {bookingsQuery.data?.items.map((b) => (
               <div key={b.id} className="rounded-xl border border-slate-200 p-3.5 text-sm">
@@ -498,6 +513,9 @@ export function AdminDashboardPage() {
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="text-lg font-bold text-slate-900">Failed Outbox Events</h2>
           <ErrorAlert error={outboxQuery.error || retryOutboxMutation.error} className="mt-3" />
+          {outboxQuery.isLoading && (
+            <p className="mt-4 text-sm text-slate-500">Checking failed outbox events...</p>
+          )}
           {outboxQuery.data && outboxQuery.data.items.length === 0 && (
             <p className="mt-4 text-sm text-slate-500">No failed outbox events.</p>
           )}
@@ -531,6 +549,12 @@ export function AdminDashboardPage() {
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="text-lg font-bold text-slate-900">Immutable Admin Audit Logs</h2>
           <ErrorAlert error={auditQuery.error} className="mt-3" />
+          {auditQuery.isLoading && (
+            <p className="mt-4 text-sm text-slate-500">Loading admin audit logs...</p>
+          )}
+          {auditQuery.data && auditQuery.data.items.length === 0 && (
+            <p className="mt-4 text-sm text-slate-500">No admin audit logs recorded yet.</p>
+          )}
           <div className="mt-4 space-y-2.5">
             {auditQuery.data?.items.map((entry) => (
               <div key={entry.id} className="rounded-xl border border-slate-200 p-3.5 text-xs">
