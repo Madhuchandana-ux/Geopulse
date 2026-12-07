@@ -12,7 +12,11 @@ public record GeoPulseProperties(
     Outbox outbox,
     Kafka kafka
 ) {
-    public record Cors(List<String> allowedOrigins) {}
+    public record Cors(List<String> allowedOrigins) {
+        public Cors {
+            allowedOrigins = allowedOrigins == null ? List.of() : List.copyOf(allowedOrigins);
+        }
+    }
 
     public record Security(Jwt jwt, Cookie cookie) {
         public record Jwt(String secret, long accessTokenTtlSeconds, long refreshTokenTtlSeconds) {}

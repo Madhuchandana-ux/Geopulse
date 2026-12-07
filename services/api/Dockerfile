@@ -22,9 +22,9 @@ USER geopulse:geopulse
 
 EXPOSE 8080
 
-ENV JAVA_OPTS="-XX:MaxRAMPercentage=75.0 -Djava.security.egd=file:/dev/./urandom"
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=50.0 -Djava.security.egd=file:/dev/./urandom"
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \
   CMD wget -qO- http://127.0.0.1:${PORT:-8080}/actuator/health >/dev/null 2>&1 || exit 1
 
-ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]
+ENTRYPOINT ["sh", "-c", "if [ -z \"${PORT:-}\" ]; then unset PORT; fi; exec java $JAVA_OPTS -jar /app/app.jar"]
