@@ -1,7 +1,7 @@
 # GeoPulse — Development Status
 
 **Last Updated:** 2026-12-07  
-**Current Phase:** Full MVP Verified (Live Production Deployed + Local Redis, Kafka, k6 Benchmarks, Security Hardening, Docker Image & CI/CD Verified)
+**Current Phase:** Interview-Demo Ready (100% Local Startup/Shutdown, Idempotent Demo Seeding, Backup/Restore, Verified Full Stack)
 
 ---
 
@@ -20,19 +20,18 @@
 
 ## 2. Completed Engineering Phases
 
-- [x] **Live Production Setup & Admin Bootstrap:** Verified `BootstrapAdminRunner`, configured admin bootstrap on Railway, verified live admin login, approved `"Live Test Electricals"`, removed `BOOTSTRAP_ADMIN_PASSWORD`, and passed all 12/12 live Customer -> Provider -> WSS STOMP E2E & authorization boundary checks.
-- [x] **Local Redis Integration & Resilience:** Verified cache hit/miss/TTL & admin invalidation (`cache:categories:active`), hot-geo Geohash buckets (`geo:bucket:*` / `geo:provider:loc:*`) & `OFFLINE` eviction, login rate limiting (`429 RATE_LIMIT_EXCEEDED`), and graceful outage fallback/recovery. Added 4 unit/regression tests (`87/87` published in `7ef2652`).
-- [x] **Local Kafka Outbox & Consumer Idempotency:** Verified `geopulse.admin.events` and `geopulse.booking.events` publishing and `geopulse-api-cg` consumption (`LAG = 0`), in-app notification delivery, duplicate replay deduplication via `processed_events`, bounded producer failure timeouts (`max.block.ms=5000`, `delivery.timeout.ms=5000`), non-null exception summary logging in `OutboxRelayScheduler`, `RETRY`/`FAILED` outage behavior, and `POST /api/v1/admin/outbox/{id}/retry` recovery (`91/91` published in `bdd750a`).
-- [x] **CI/CD Verification & Badges:** Verified `.github/workflows/ci.yml` (`Backend Test & Package`, `Frontend Typecheck, Test & Build`, `Docker Image Build & Hygiene Checks`) passing on `master` alongside native Railway and Vercel auto-deployments; added GitHub Actions status badge to `README.md`.
-- [x] **Local k6 Performance Benchmarks:** Created [`perf/k6/geopulse-mvp-load.js`](perf/k6/geopulse-mvp-load.js) with remote-target safety guard and executed a 30s local benchmark via `grafana/k6:latest` (`320` requests, `8.70 req/s`, `0.00%` errors, `455/455` checks passed).
-- [x] **Security & Reliability Hardening:** Delegated forwarded IP parsing strictly to Spring's `ForwardedHeaderFilter` (`request.getRemoteAddr()`), added scheme/authority validation for CSRF `Referer`, restricted production actuator exposure (`health,info` by default in `application-prod.yml`), added explicit security response headers (`nosniff`, `DENY`, `strict-origin-when-cross-origin`), verified `npm audit --omit=dev` (0 vulnerabilities), and added regression tests (`92/92`).
-- [x] **Docker & Deployment Verification:** Rebuilt non-root `geopulse-api:local`, verified `prod`-profile smoke container health (`200`), disabled `/actuator/prometheus` (`404` under `prod`), and security headers against local Compose services.
+- [x] **Local Demo Readiness Automation:** Created Windows PowerShell [start-local.ps1](scripts/start-local.ps1), [stop-local.ps1](scripts/stop-local.ps1), [backup-db.ps1](scripts/backup-db.ps1), and [restore-db.ps1](scripts/restore-db.ps1) for cloud-free local operation while preserving persistent database volumes.
+- [x] **Idempotent Interview Demo Seeding (`demo & !prod`):** Added `DemoDataSeeder` + `DemoDataSeederTest` seeding 1 Customer, 3 Online Verified providers, 1 Offline Verified provider, 1 Pending provider, Admin reuse, 3 bookings (`COMPLETED`, `PROVIDER_EN_ROUTE`, `REQUESTED`), history, notifications, audit log, and Redis Geohash bucket sync without touching `prod`.
+- [x] **Frontend Reliability States:** Added session-restore loading state in `App.tsx`, error state in `NotificationBell.tsx`, WS disconnected/reconnecting notice in `LiveTrackingPanel.tsx`, and tab loading/empty states in `AdminDashboardPage.tsx`.
+- [x] **Interview Playbook & Docs:** Created [INTERVIEW_DEMO.md](INTERVIEW_DEMO.md) (5-min & 10-min scripts, Incognito role-switching guide, troubleshooting, Q&A) and updated [README.md](README.md).
+- [x] **Redis & Kafka Resilience:** Verified Redis cache hit/miss/TTL/invalidation, hot-geo eviction, `429` rate limiting, Redis outage fallback, Kafka outbox `PENDING -> RETRY -> FAILED -> admin retry -> PUBLISHED`, and `processed_events` deduplication.
+- [x] **Security & CI/CD:** Hardened forwarded IP resolution, CSRF `Referer` checks, `prod` actuator exposure, and response security headers (`nosniff`, `DENY`, `strict-origin-when-cross-origin`); verified `npm audit --omit=dev` (0 vulnerabilities) and green GitHub Actions CI.
 
 ---
 
 ## 3. Verification Metrics
 
-- **Backend Unit & WebMvc Suite (`services/api`):** `mvnw.cmd test` — **92 tests run, 0 failures, 0 errors, 0 skipped**.
+- **Backend Unit & WebMvc Suite (`services/api`):** `mvnw.cmd test` — **96 tests run, 0 failures, 0 errors, 0 skipped** across 23 test classes.
 - **Frontend (`apps/web`):** `npm run typecheck` passed, `npm test` passed (**5 test files, 12 tests passed**), `npm run build` passed, `npm audit --omit=dev` reported **0 vulnerabilities**.
 - **k6 Local Benchmark (`perf/k6/geopulse-mvp-load.js`):**
   - Throughput: `8.70 req/s` (`320` requests, `0.00%` error rate, `455/455` checks passed)
@@ -44,8 +43,8 @@
 
 ---
 
-## 4. Honest Limitations & Next Post-MVP Steps
+## 4. Honest Limitations
 
-1. **Hosted Free Tier Dependencies:** Production Railway omits paid managed Redis and Kafka clusters (`KAFKA_LISTENER_AUTO_STARTUP=false`, PostgreSQL fallback for discovery/readiness), while full Redis/Kafka stacks are verified locally via Docker Compose.
-2. **STOMP Scaling:** Replace Spring's in-memory STOMP simple broker with a Redis Pub/Sub / external STOMP relay before scaling `services/api` beyond a single instance.
-3. **Browser E2E & Integration CI:** Add headless Playwright and Testcontainers CI stages when longer CI budgets are desired.
+1. **Hosted Free Tier Dependencies:** Production Railway omits paid managed Redis and Kafka clusters (`KAFKA_LISTENER_AUTO_STARTUP=false`, PostgreSQL fallback for discovery/readiness); full Redis/Kafka runs cleanly locally via `.\scripts\start-local.ps1`.
+2. **Single-Instance STOMP Broker:** Replace Spring's in-memory simple broker with Redis Pub/Sub or an external STOMP relay before scaling `services/api` past 1 replica.
+3. **Browser E2E in CI:** Playwright browser UI tests in CI remain post-MVP; verified via Vitest + live local/prod STOMP/REST scripts.

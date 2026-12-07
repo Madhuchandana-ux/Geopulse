@@ -83,9 +83,69 @@ See [DATABASE.md](docs/DATABASE.md) and [ER-DIAGRAM.md](docs/database/ER-DIAGRAM
 
 ---
 
-## Local Setup & Docker Startup
+## Prerequisites (Local Windows Demo)
 
-### 1. Start Infrastructure (PostgreSQL, Redis, Kafka)
+- **Docker Desktop** (running with Linux containers enabled)
+- **Java 21 (Eclipse Adoptium Temurin)** (`mvnw.cmd` Maven Wrapper is included in `services/api/`)
+- **Node.js 20+ & npm** (for `apps/web` React/Vite frontend)
+- **Git / PowerShell 5.1+**
+
+---
+
+## One-Command Local Setup & Startup (`D:\GeoPulse`)
+
+To run GeoPulse completely locally with **zero dependency on Railway or cloud services**:
+
+```powershell
+# 1. Start PostgreSQL, Redis, Kafka (KRaft), Backend API (default,demo), and React/Vite Frontend
+.\scripts\start-local.ps1
+
+# 2. Stop backend and frontend processes safely (preserves database volumes)
+.\scripts\stop-local.ps1
+# Optional: also pause Docker infrastructure without deleting volumes
+.\scripts\stop-local.ps1 -StopContainers
+```
+
+What `.\scripts\start-local.ps1` automates:
+1. Verifies Docker Desktop is running and creates `infra/docker/.env` and gitignored `.env.local` on first run (never overwriting existing files or committed secrets).
+2. Starts `geopulse-postgres`, `geopulse-redis`, `geopulse-kafka` (KRaft), and `geopulse-kafka-init`, waiting for every healthcheck.
+3. Launches Spring Boot (`services/api`) on `http://localhost:8080` with `SPRING_PROFILES_ACTIVE=default,demo`, seeding idempotent interview demo data and warming Redis Geohash buckets.
+4. Launches Vite/React (`apps/web`) on `http://localhost:5173` proxying `/api` and `/ws` directly to `http://localhost:8080`.
+
+### Interview Demo Credentials & Accounts
+
+Demo seeding runs **only** under the local `demo` profile (explicitly disabled under `prod`), reusing existing accounts if present and reading the password from `.env.local` (`GEOPULSE_DEMO_PASSWORD`):
+
+```powershell
+# Retrieve your generated local demo password privately before an interview:
+Select-String -Path .env.local -Pattern "GEOPULSE_DEMO_PASSWORD|BOOTSTRAP_ADMIN"
+```
+
+| Role | Email | Initial State Seeded Locally |
+| :--- | :--- | :--- |
+| **Admin** | `admin@geopulse.local` | Active administrator (`Admin Console`, audit logs, category & outbox ops) |
+| **Customer** | `customer.demo@geopulse.local` | `Asha Verma` — 3 seeded bookings (`COMPLETED`, `PROVIDER_EN_ROUTE`, `REQUESTED`) |
+| **Provider (Online 1)** | `provider.online1@geopulse.local` | `Bengaluru Rapid Plumbing & Electrical` (`VERIFIED`, `ONLINE`, `12.9716, 77.5946`) |
+| **Provider (Online 2)** | `provider.online2@geopulse.local` | `Indiranagar Precision HVAC & Appliances` (`VERIFIED`, `ONLINE`, `12.9784, 77.6408`) |
+| **Provider (Online 3)** | `provider.online3@geopulse.local` | `Koramangala Swift Roadside & Locksmith` (`VERIFIED`, `ONLINE`, `12.9352, 77.6245`) |
+| **Provider (Offline)** | `provider.offline@geopulse.local` | `Jayanagar After-Hours Plumbing` (`VERIFIED`, `OFFLINE` — excluded from live search) |
+| **Provider (Pending)** | `provider.pending@geopulse.local` | `HSR Metro Electrical & HVAC` (`PENDING` — ready for live Admin verification) |
+
+### Full Demo Walkthrough Guide
+
+See [INTERVIEW_DEMO.md](INTERVIEW_DEMO.md) for the **5-minute** and **10-minute** interview demo scripts, multi-browser role switching (`Regular` vs `Incognito`), expected UI/API outputs, troubleshooting steps, and Q&A.
+
+### Database Backup & Restore (Local PostgreSQL)
+
+```powershell
+# Create a timestamped SQL backup under backups/ (gitignored)
+.\scripts\backup-db.ps1
+
+# Restore the latest local backup interactively (or add -Force for non-interactive)
+.\scripts\restore-db.ps1 -Latest
+```
+
+### Manual Component Startup (Alternative)
 
 ```powershell
 Copy-Item infra/docker/.env.example infra/docker/.env
@@ -166,7 +226,7 @@ See root [.env.example](.env.example) and frontend [apps/web/.env.example](apps/
 
 ### Automated Unit, Controller & Frontend Suites
 
-#### Backend (`services/api`) — `92 tests passed, 0 failures, 0 skipped`
+#### Backend (`services/api`) — `96 tests passed, 0 failures, 0 skipped`
 ```powershell
 cd services/api
 .\mvnw.cmd test
@@ -248,3 +308,16 @@ docker run --rm --add-host=host.docker.internal:host-gateway `
 - **Managed Redis & Kafka on Free Tier:** Managed cloud Redis and Kafka are not provisioned on the hosted free tier; Railway runs with `KAFKA_LISTENER_AUTO_STARTUP=false` and PostgreSQL fallback (`/actuator/health/liveness` returns `200`, while `/actuator/health` reports `503` due to missing Redis). Full Redis caching/rate-limiting and Kafka outbox/consumer execution are verified locally via Docker Compose.
 - **Single-Instance STOMP Broker:** WebSocket STOMP uses Spring's in-memory simple broker; horizontal scaling beyond 1 API instance requires adding Redis Pub/Sub or an external STOMP broker relay.
 - **CI/CD & Test Scope:** GitHub Actions (`.github/workflows/ci.yml`) validates backend Maven tests/build, frontend typecheck/Vitest/build/`npm audit`, Docker image build, and secret hygiene on every push and PR; automated Playwright browser E2E against live containers is deferred post-MVP.
+
+---
+
+## Screenshots (Capturing Local Demo Visuals)
+
+No synthetic screenshots are checked into this repository. To capture verified screenshots from your running local demo (`http://localhost:5173`):
+1. Start the stack with `.\scripts\start-local.ps1`.
+2. Open two browser sessions (Regular browser window for Customer at `12.9716, 77.5946`; Incognito window for Provider or Admin).
+3. Capture real frames using Windows Snipping Tool (`Win + Shift + S`) or Chrome DevTools (`Ctrl + Shift + P` -> `Capture full size screenshot`) covering:
+   - Customer nearby Leaflet map search showing the 3 verified `ONLINE` markers
+   - Customer `Live Tracking · GP-DEMO-0002` map receiving live WebSocket STOMP updates
+   - Provider Console (`ONLINE` GPS sharing + `IN_PROGRESS` / `COMPLETED` controls)
+   - Admin Console (`Pending Providers` verification + `Analytics` & `Audit Logs` tabs)
