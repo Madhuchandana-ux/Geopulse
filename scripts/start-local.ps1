@@ -50,14 +50,26 @@ function Test-PortListening {
     return [bool](Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1)
 }
 
-Write-Host '[1/6] Checking Docker Desktop...' -ForegroundColor Cyan
+Write-Host '[1/6] Checking local prerequisites (Docker Desktop, Java 21, Node.js, npm)...' -ForegroundColor Cyan
+if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+    throw 'Docker CLI not found. Install Docker Desktop from https://www.docker.com/products/docker-desktop/ and start it before running .\scripts\start-local.ps1.'
+}
 $prevErr = $ErrorActionPreference
 $ErrorActionPreference = 'Continue'
 docker info *> $null
 $dockerExit = $LASTEXITCODE
+docker compose version *> $null
+$composeExit = $LASTEXITCODE
 $ErrorActionPreference = $prevErr
 if ($dockerExit -ne 0) {
-    throw 'Docker Desktop is not running or inaccessible. Please start Docker Desktop and wait until it is ready, then re-run scripts/start-local.ps1.'
+    throw 'Docker Desktop is not running or inaccessible. Start Docker Desktop, wait until the engine reports ready, and re-run .\scripts\start-local.ps1.'
+}
+if ($composeExit -ne 0) {
+    throw 'Docker Compose v2 plugin is unavailable. Ensure Docker Desktop includes Docker Compose v2.'
+}
+
+if (-not (Get-Command node -ErrorAction SilentlyContinue) -or -not (Get-Command npm -ErrorAction SilentlyContinue)) {
+    throw 'Node.js / npm not found. Install Node.js 20+ (https://nodejs.org/) before running .\scripts\start-local.ps1.'
 }
 
 if (-not (Test-Path $DockerEnvFile)) {
@@ -149,18 +161,52 @@ if (-not $env:JAVA_HOME -or -not (Test-Path (Join-Path $env:JAVA_HOME 'bin\java.
 $javaExe = if ($env:JAVA_HOME -and (Test-Path (Join-Path $env:JAVA_HOME 'bin\java.exe'))) {
     Join-Path $env:JAVA_HOME 'bin\java.exe'
 } else {
-    (Get-Command java -ErrorAction Stop).Source
+    $cmdJava = Get-Command java -ErrorAction SilentlyContinue
+    if (-not $cmdJava) {
+        throw 'Java 21 not found. Install Eclipse Adoptium JDK 21 and set JAVA_HOME before running .\scripts\start-local.ps1.'
+    }
+    $cmdJava.Source
 }
 
-# Resolve backend JAR
+$prevErr = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+$javaVerOutput = (& $javaExe -version 2>&1) | Out-String
+$ErrorActionPreference = $prevErr
+if ($javaVerOutput -match 'version "(\d+)') {
+    $javaMajor = [int]$Matches[1]
+    if ($javaMajor -lt 21) {
+        throw "Java 21+ is required (found Java $javaMajor at $javaExe). Install JDK 21 and set JAVA_HOME."
+    }
+}
+
+# Resolve backend JAR and rebuild cleanly when source or pom changed
 $apiDir = Join-Path $RepoRoot 'services\api'
 $jarPath = Join-Path $apiDir 'target\api-0.1.0-SNAPSHOT.jar'
-if ($Rebuild -or -not (Test-Path $jarPath)) {
+$needsBuild = $Rebuild -or -not (Test-Path $jarPath)
+if (-not $needsBuild) {
+    $jarTime = (Get-Item $jarPath).LastWriteTimeUtc
+    $newerSource = Get-ChildItem -Path (Join-Path $apiDir 'src'), (Join-Path $apiDir 'pom.xml') -Recurse -File |
+        Where-Object { $_.LastWriteTimeUtc -gt $jarTime } |
+        Select-Object -First 1
+    if ($newerSource) {
+        Write-Host "[4/6] Backend sources updated since last build ($($newerSource.Name)); rebuilding JAR..." -ForegroundColor Cyan
+        $needsBuild = $true
+    }
+}
+if ($needsBuild) {
     Write-Host '[4/6] Building Spring Boot backend JAR...' -ForegroundColor Cyan
     Push-Location $apiDir
     try {
-        & .\mvnw.cmd -DskipTests package
-        if ($LASTEXITCODE -ne 0) { throw 'Backend Maven package failed.' }
+        & .\mvnw.cmd -o -B -DskipTests package
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host '  - Offline Maven cache miss; retrying online package build...' -ForegroundColor Yellow
+            & .\mvnw.cmd -B -DskipTests package
+            if ($LASTEXITCODE -ne 0) { throw 'Backend Maven package failed.' }
+        }
+        if (Test-Path $jarPath) {
+            # Spring Boot repackage writes a reproducible 1980-02-01 timestamp unless updated
+            (Get-Item $jarPath).LastWriteTimeUtc = [DateTime]::UtcNow
+        }
     }
     finally {
         Pop-Location
@@ -170,9 +216,22 @@ if ($Rebuild -or -not (Test-Path $jarPath)) {
 $apiPort = if ($appEnv['APP_PORT']) { [int]$appEnv['APP_PORT'] } else { 8080 }
 
 if (Test-PortListening -Port $apiPort) {
-    Write-Host "[4/6] Backend already listening on port $apiPort; reusing existing process." -ForegroundColor Yellow
+    try {
+        $existingHealth = Invoke-RestMethod -Uri "http://127.0.0.1:$apiPort/actuator/health" -Method Get -TimeoutSec 2
+        if ($existingHealth.status -eq 'UP') {
+            Write-Host "[4/6] GeoPulse backend already healthy on port $apiPort; reusing existing process." -ForegroundColor Yellow
+        } else {
+            throw "Port $apiPort is occupied but health status is '$($existingHealth.status)'. Stop it via .\scripts\stop-local.ps1."
+        }
+    } catch {
+        throw "Port $apiPort is already in use by another process that is not a healthy GeoPulse backend. Free port $apiPort or change APP_PORT in .env.local."
+    }
 } else {
     Write-Host "[4/6] Starting Spring Boot API on http://localhost:$apiPort..." -ForegroundColor Cyan
+    # Isolate local process from any cloud/Railway variables in the caller shell
+    foreach ($cloudVar in @('PGHOST', 'PGPORT', 'PGDATABASE', 'PGUSER', 'PGPASSWORD', 'REDISHOST', 'REDISPORT', 'REDISPASSWORD', 'DATABASE_URL', 'SPRING_APPLICATION_JSON', 'SPRING_KAFKA_PROPERTIES_SASL_JAAS_CONFIG')) {
+        Remove-Item "Env:$cloudVar" -ErrorAction SilentlyContinue
+    }
     $env:APP_PORT = "$apiPort"
     $env:SPRING_PROFILES_ACTIVE = if ($NoDemoSeed) { 'default' } else { 'default,demo' }
     $env:DB_HOST = 'localhost'
@@ -183,7 +242,10 @@ if (Test-PortListening -Port $apiPort) {
     $env:DB_SSLMODE = 'disable'
     $env:REDIS_HOST = 'localhost'
     $env:REDIS_PORT = "$redisPort"
+    $env:REDIS_PASSWORD = ''
+    $env:REDIS_SSL = 'false'
     $env:KAFKA_BOOTSTRAP_SERVERS = "localhost:$kafkaPort"
+    $env:KAFKA_SECURITY_PROTOCOL = 'PLAINTEXT'
     $env:KAFKA_LISTENER_AUTO_STARTUP = 'true'
     $env:JWT_SECRET = if ($appEnv['JWT_SECRET']) { $appEnv['JWT_SECRET'] } else { New-RandomToken -Bytes 32 }
     $env:CORS_ALLOWED_ORIGINS = if ($appEnv['CORS_ALLOWED_ORIGINS']) { $appEnv['CORS_ALLOWED_ORIGINS'] } else { 'http://localhost:5173,http://127.0.0.1:5173' }
@@ -234,9 +296,23 @@ if (-not (Test-Path (Join-Path $webDir 'node_modules'))) {
 }
 
 if (Test-PortListening -Port 5173) {
-    Write-Host '[5/6] Frontend Vite dev server already listening on port 5173; reusing existing process.' -ForegroundColor Yellow
+    try {
+        $existingWeb = Invoke-WebRequest -Uri 'http://localhost:5173' -Method Get -UseBasicParsing -TimeoutSec 2
+        if ($existingWeb.StatusCode -eq 200 -and $existingWeb.Content -match 'GeoPulse') {
+            Write-Host '[5/6] GeoPulse frontend already running on http://localhost:5173; reusing existing process.' -ForegroundColor Yellow
+        } else {
+            throw 'Port 5173 is occupied by a non-GeoPulse process. Stop that process or run .\scripts\stop-local.ps1.'
+        }
+    } catch {
+        throw 'Port 5173 is already in use by another application. Free port 5173 and re-run .\scripts\start-local.ps1.'
+    }
 } else {
     Write-Host '[5/6] Starting React/Vite frontend on http://localhost:5173...' -ForegroundColor Cyan
+    # Force Vite local proxy mode even if caller shell had hosted VITE_* env vars set
+    $env:VITE_API_BASE_URL = '/api/v1'
+    $env:VITE_WS_URL = '/ws'
+    $env:VITE_API_PROXY_TARGET = "http://localhost:$apiPort"
+
     $frontendOut = Join-Path $LocalDir 'frontend.out.log'
     $frontendErr = Join-Path $LocalDir 'frontend.err.log'
     $viteProc = Start-Process -FilePath 'cmd.exe' `

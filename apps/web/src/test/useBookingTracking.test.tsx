@@ -2,6 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setAccessToken } from '../api/client';
 import type { BookingStatus } from '../types/api';
+import { resolveWebSocketBrokerUrl } from '../ws/stompUrl';
 import { useBookingTracking } from '../ws/useBookingTracking';
 
 const mockInstances: Array<{
@@ -145,5 +146,12 @@ describe('useBookingTracking STOMP hook', () => {
 
     rerender(<TrackingProbe bookingId="b-999" status="CANCELLED" />);
     expect(mockInstances).toHaveLength(0);
+  });
+
+  it('resolves relative proxy WebSocket URL against window host', () => {
+    vi.stubEnv('VITE_WS_URL', '/ws');
+    const url = resolveWebSocketBrokerUrl();
+    expect(url).toMatch(/^ws:\/\/.+:\d+\/ws$/);
+    vi.unstubAllEnvs();
   });
 });
