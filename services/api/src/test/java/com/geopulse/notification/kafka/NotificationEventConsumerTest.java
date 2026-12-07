@@ -60,4 +60,28 @@ class NotificationEventConsumerTest {
 
         verify(notificationService, never()).processOutboxDomainEvent(any(), any(), any(), any());
     }
+
+    @Test
+    void onDomainEventShouldDeriveDeterministicEventIdWhenHeaderMissing() {
+        ConsumerRecord<String, String> record = new ConsumerRecord<>(
+            "geopulse.booking.events",
+            2,
+            44L,
+            "bk-2",
+            "{\"bookingId\":\"22222222-2222-2222-2222-222222222222\"}"
+        );
+        record.headers().add(OutboxRelayScheduler.HEADER_EVENT_TYPE, "BOOKING_COMPLETED".getBytes(StandardCharsets.UTF_8));
+        record.headers().add(OutboxRelayScheduler.HEADER_EVENT_ID, "not-a-uuid".getBytes(StandardCharsets.UTF_8));
+
+        UUID expected = UUID.nameUUIDFromBytes("geopulse.booking.events:2:44".getBytes(StandardCharsets.UTF_8));
+
+        consumer.onDomainEvent(record);
+
+        verify(notificationService).processOutboxDomainEvent(
+            eq(expected),
+            eq("geopulse-api-cg"),
+            eq("BOOKING_COMPLETED"),
+            eq(record.value())
+        );
+    }
 }

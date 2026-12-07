@@ -61,7 +61,7 @@ public class OutboxRelayScheduler {
                 addHeader(record, HEADER_AGGREGATE_TYPE, event.getAggregateType());
                 addHeader(record, HEADER_AGGREGATE_ID, event.getAggregateId().toString());
 
-                kafkaTemplate.send(record).get(5, TimeUnit.SECONDS);
+                kafkaTemplate.send(record).get(6, TimeUnit.SECONDS);
                 event.setStatus(OutboxEventStatus.PUBLISHED);
                 event.setPublishedAt(Instant.now());
                 event.setLastError(null);
@@ -71,15 +71,16 @@ public class OutboxRelayScheduler {
                 }
                 int retries = event.getRetryCount() + 1;
                 event.setRetryCount(retries);
-                event.setLastError(truncate(ex.getMessage(), 1000));
+                String errorSummary = formatError(ex);
+                event.setLastError(truncate(errorSummary, 1000));
                 if (retries >= properties.outbox().maxRetries()) {
                     event.setStatus(OutboxEventStatus.FAILED);
-                    log.error("Outbox event {} failed after {} retries: {}", event.getId(), retries, ex.getMessage());
+                    log.error("Outbox event {} failed after {} retries: {}", event.getId(), retries, errorSummary);
                 } else {
                     event.setStatus(OutboxEventStatus.RETRY);
                     long backoffMs = Math.min(Duration.ofSeconds(30).toMillis(), (long) Math.pow(2, retries) * 500L);
                     event.setNextRetryAt(Instant.now().plusMillis(backoffMs));
-                    log.warn("Outbox event {} publish failed (attempt {}); retrying: {}", event.getId(), retries, ex.getMessage());
+                    log.warn("Outbox event {} publish failed (attempt {}); retrying: {}", event.getId(), retries, errorSummary);
                 }
             }
             outboxEventRepository.save(event);
@@ -90,6 +91,15 @@ public class OutboxRelayScheduler {
         if (value != null) {
             record.headers().add(key, value.getBytes(StandardCharsets.UTF_8));
         }
+    }
+
+    private static String formatError(Throwable ex) {
+        Throwable root = ex.getCause() != null ? ex.getCause() : ex;
+        String message = root.getMessage();
+        if (message == null || message.isBlank()) {
+            return root.getClass().getSimpleName();
+        }
+        return root.getClass().getSimpleName() + ": " + message;
     }
 
     private static String truncate(String value, int max) {

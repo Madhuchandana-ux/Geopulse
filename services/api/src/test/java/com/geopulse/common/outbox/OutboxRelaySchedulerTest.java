@@ -90,6 +90,64 @@ class OutboxRelaySchedulerTest {
         assertThat(event.getLastError()).contains("broker unavailable");
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void publishPendingShouldScheduleExponentialRetryBeforeMaxAttempts() {
+        OutboxEventEntity event = pendingEvent();
+        event.setRetryCount(0);
+        Instant before = Instant.now();
+
+        when(outboxEventRepository.findByStatusInAndNextRetryAtLessThanEqualOrderByCreatedAtAsc(any(), any(), any()))
+            .thenReturn(List.of(event));
+        when(kafkaTemplate.send(any(ProducerRecord.class)))
+            .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("broker timeout")));
+
+        scheduler.publishPending();
+
+        assertThat(event.getStatus()).isEqualTo(OutboxEventStatus.RETRY);
+        assertThat(event.getRetryCount()).isEqualTo(1);
+        assertThat(event.getLastError()).contains("broker timeout");
+        assertThat(event.getNextRetryAt()).isAfterOrEqualTo(before.plusMillis(900));
+        verify(outboxEventRepository).save(event);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void publishPendingShouldClearPreviousErrorWhenRetrySucceeds() {
+        OutboxEventEntity event = pendingEvent();
+        event.setStatus(OutboxEventStatus.RETRY);
+        event.setRetryCount(1);
+        event.setLastError("transient disconnect");
+
+        when(outboxEventRepository.findByStatusInAndNextRetryAtLessThanEqualOrderByCreatedAtAsc(any(), any(), any()))
+            .thenReturn(List.of(event));
+        when(kafkaTemplate.send(any(ProducerRecord.class)))
+            .thenReturn(CompletableFuture.completedFuture(null));
+
+        scheduler.publishPending();
+
+        assertThat(event.getStatus()).isEqualTo(OutboxEventStatus.PUBLISHED);
+        assertThat(event.getLastError()).isNull();
+        assertThat(event.getPublishedAt()).isNotNull();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void publishPendingShouldPopulateClassNameWhenFailureHasNoMessage() {
+        OutboxEventEntity event = pendingEvent();
+        event.setRetryCount(0);
+
+        when(outboxEventRepository.findByStatusInAndNextRetryAtLessThanEqualOrderByCreatedAtAsc(any(), any(), any()))
+            .thenReturn(List.of(event));
+        when(kafkaTemplate.send(any(ProducerRecord.class)))
+            .thenReturn(CompletableFuture.failedFuture(new java.util.concurrent.TimeoutException()));
+
+        scheduler.publishPending();
+
+        assertThat(event.getStatus()).isEqualTo(OutboxEventStatus.RETRY);
+        assertThat(event.getLastError()).isEqualTo("TimeoutException");
+    }
+
     private static OutboxEventEntity pendingEvent() {
         OutboxEventEntity event = new OutboxEventEntity();
         event.setId(UUID.randomUUID());

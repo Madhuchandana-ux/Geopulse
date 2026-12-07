@@ -50,6 +50,9 @@ spring:
       acks: all
       properties:
         enable.idempotence: true
+        max.block.ms: 5000
+        request.timeout.ms: 4000
+        delivery.timeout.ms: 5000
     consumer:
       group-id: geopulse-api-cg
       auto-offset-reset: earliest
