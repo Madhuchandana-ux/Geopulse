@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -116,5 +117,35 @@ class ProviderHotGeoCacheTest {
 
         assertThat(updated).isFalse();
         verify(hashOperations, never()).putAll(any(), any());
+    }
+
+    @Test
+    void removeHotLocationShouldDeleteLocationHashAndBucketMemberships() {
+        UUID providerId = UUID.randomUUID();
+        UUID categoryId = UUID.randomUUID();
+        String locKey = ProviderHotGeoCache.locationKey(providerId);
+
+        when(redisTemplate.opsForHash()).thenReturn(hashOperations);
+        when(redisTemplate.opsForSet()).thenReturn(setOperations);
+        when(hashOperations.get(locKey, "geohash")).thenReturn("tdr1y9t");
+
+        hotGeoCache.removeHotLocation(providerId, List.of(categoryId));
+
+        verify(setOperations).remove(ProviderHotGeoCache.bucketKey(categoryId, "tdr1"), providerId.toString());
+        verify(setOperations).remove(ProviderHotGeoCache.bucketKey(categoryId, "tdr1y"), providerId.toString());
+        verify(setOperations).remove(ProviderHotGeoCache.bucketKey(categoryId, "tdr1y9"), providerId.toString());
+        verify(redisTemplate).delete(locKey);
+    }
+
+    @Test
+    void findCandidateProviderIdsShouldReturnEmptyWhenRedisIsUnavailable() {
+        UUID categoryId = UUID.randomUUID();
+        when(redisTemplate.opsForSet()).thenReturn(setOperations);
+        when(setOperations.members(ProviderHotGeoCache.bucketKey(categoryId, "tdr1y")))
+            .thenThrow(new RuntimeException("Redis down"));
+
+        Optional<Set<UUID>> candidates = hotGeoCache.findCandidateProviderIds(categoryId, List.of("tdr1y"));
+
+        assertThat(candidates).isEmpty();
     }
 }
