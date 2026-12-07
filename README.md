@@ -1,6 +1,11 @@
 # GeoPulse
 
+[![GeoPulse CI](https://github.com/Madhuchandana-ux/Geopulse/actions/workflows/ci.yml/badge.svg)](https://github.com/Madhuchandana-ux/Geopulse/actions/workflows/ci.yml)
+
 **Real-Time Location Discovery & Intelligent Local Service Dispatch Platform**
+
+- **Live Frontend (Vercel):** https://geopulse-neon-ten.vercel.app
+- **Live Backend API (Railway):** https://charming-bravery-production-db122af6.up.railway.app
 
 GeoPulse is a full-stack service dispatch platform connecting customers with verified nearby service providers using Geohash spatial indexing, idempotent booking workflows, transactional outbox event streaming via Apache Kafka, and authenticated real-time STOMP WebSocket tracking.
 
@@ -22,10 +27,10 @@ GeoPulse solves this with a Java 21 / Spring Boot 3 modular monolith backed by P
 
 ```mermaid
 flowchart LR
-    Web["React + TypeScript + Leaflet SPA<br/>(apps/web)"] -->|HTTPS REST /api/v1| Api["Spring Boot 3.5 Modular Monolith<br/>(services/api)"]
+    Web["React + TypeScript + Leaflet SPA<br/>(apps/web -> Vercel)"] -->|HTTPS REST /api/v1| Api["Spring Boot 3.5 Modular Monolith<br/>(services/api -> Railway)"]
     Web -->|WSS STOMP /ws| Api
 
-    Api -->|JPA + Flyway V1-V7| Pg[("PostgreSQL 16<br/>Users, Providers, Bookings,<br/>Outbox, Notifications, Audits")]
+    Api -->|JPA + Flyway V1-V7| Pg[("PostgreSQL 16/18<br/>Users, Providers, Bookings,<br/>Outbox, Notifications, Audits")]
     Api -->|Hot Geo, Cache, Rate Limit| Redis[("Redis 7")]
     Api -->|OutboxRelayScheduler<br/>ProducerRecord + Headers| Kafka[("Apache Kafka 3.9 KRaft")]
     Kafka -->|NotificationEventConsumer<br/>processed_events Idempotency| Api
@@ -157,21 +162,54 @@ See root [.env.example](.env.example) and frontend [apps/web/.env.example](apps/
 
 ---
 
-## Testing Instructions
+## Testing & Benchmark Results
 
-### Backend (`services/api`)
+### Automated Unit, Controller & Frontend Suites
+
+#### Backend (`services/api`) — `92 tests passed, 0 failures, 0 skipped`
 ```powershell
 cd services/api
 .\mvnw.cmd test
 ```
+Covers domain services, state machine transitions, idempotency, Geohash distance logic, Redis cache/rate-limiter/hot-geo fallback, Kafka outbox retry/backoff/consumer idempotency, WebSocket STOMP auth, and `@WebMvcTest` RBAC/CSRF/security header enforcement.
 
-### Frontend (`apps/web`)
+#### Frontend (`apps/web`) — `5 test files, 12 tests passed`, `tsc` & `vite build` green, `npm audit --omit=dev` 0 vulnerabilities
 ```powershell
 cd apps/web
 npm run typecheck
 npm test
 npm run build
 ```
+
+### Local Infrastructure Verification (PostgreSQL, Redis & Kafka)
+
+Verified against local Docker Compose (`postgres:16-alpine`, `redis:7-alpine`, `apache/kafka:3.9.0` KRaft):
+- **Redis Caching, Hot-Geo & Rate Limiting:** Category caching (`cache:categories:active`, TTL `600s`) and admin invalidation; provider Geohash bucket indexing (`geo:bucket:<catId>:<geohash5>`) and eviction on `OFFLINE`; login fixed-window rate limiting (`429 RATE_LIMIT_EXCEEDED` after 15 failed attempts/min); graceful fallback when Redis stops (`503` readiness while REST/DB fallback continues serving `200`) and automatic recovery.
+- **Kafka Transactional Outbox & Idempotency:** Verified `outbox_events` (`PENDING -> PUBLISHED`) across admin verification (`geopulse.admin.events`) and booking lifecycle events (`geopulse.booking.events`), consumer group `geopulse-api-cg` commit (`LAG = 0`), in-app notification persistence (`/api/v1/notifications`), duplicate Kafka replay deduplication via `processed_events` (`ON CONFLICT DO NOTHING`), broker outage `RETRY -> FAILED` transitions with bounded `max.block.ms=5000` / `delivery.timeout.ms=5000`, and manual `POST /api/v1/admin/outbox/{eventId}/retry` recovery.
+
+### Local Performance Benchmark (`grafana/k6`)
+
+Executed with [`perf/k6/geopulse-mvp-load.js`](perf/k6/geopulse-mvp-load.js) against local Spring Boot + Docker Compose (`postgres`, `redis`, `kafka`) over a 30-second concurrent window (**never run against production**):
+
+```powershell
+docker run --rm --add-host=host.docker.internal:host-gateway `
+  -v "${PWD}\perf\k6:/scripts:ro" `
+  -e K6_BASE_URL=http://host.docker.internal:8080 `
+  grafana/k6:latest run /scripts/geopulse-mvp-load.js
+```
+
+| Metric / Endpoint | Result (320 HTTP Requests, 36.8s) |
+| :--- | :--- |
+| **Throughput** | `8.70 req/s` (`243` iterations across 4 concurrent scenarios) |
+| **Error Rate (`http_req_failed`)** | **`0.00%`** (`0 / 320` failures; `455 / 455` checks passed) |
+| **Overall HTTP Latency** | `p50 = 80.72 ms` \| `p95 = 778.98 ms` \| `p99 = 1.23 s` |
+| **`GET /api/v1/providers/nearby`** | `p50 = 78.62 ms` \| `p95 = 173.98 ms` \| `p99 = 222.79 ms` |
+| **`PUT /api/v1/providers/me/location`** | `p50 = 93.62 ms` \| `p95 = 194.64 ms` \| `p99 = 249.13 ms` |
+| **`POST /api/v1/bookings`** | `p50 = 102.33 ms` \| `p95 = 208.37 ms` \| `p99 = 247.91 ms` |
+| **`POST /api/v1/auth/login` (BCrypt-12)** | `p50 = 768.61 ms` \| `p95 = 1.26 s` \| `p99 = 1.32 s` |
+
+> [!NOTE]
+> `POST /api/v1/auth/login` uses intentionally slow `BCryptPasswordEncoder(12)` hashing (~250–800ms on a single laptop CPU under concurrent load), which elevates overall aggregate `p95` while read/write dispatch endpoints stay under `210 ms` at `p95`.
 
 ---
 
@@ -198,6 +236,15 @@ npm run build
 
 - Stateless JWT access tokens (`900s` TTL) stored only in browser memory + `HttpOnly` opaque refresh tokens (`604800s` TTL, SHA-256 hashed in DB) with rotation and reuse-detection family revocation.
 - `BCryptPasswordEncoder(12)` password hashing.
-- Method-level `@PreAuthorize` + URL security rules (`SecurityConfig`), participant ownership checks (`BookingService`, `LocationTrackingService`, `NotificationService`), and public coordinate redaction.
-- Parameterized JPA/native queries, Jakarta Bean Validation with RFC 7807 `ProblemDetail` errors, and Redis fixed-window rate limiting.
+- Method-level `@PreAuthorize` + URL security rules (`SecurityConfig`), participant ownership checks (`BookingService`, `LocationTrackingService`, `NotificationService`), CSRF `Origin`/`Referer` enforcement, strict response security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`), forwarded client-IP handling delegated to Spring's `ForwardedHeaderFilter`, and public coordinate redaction.
+- Parameterized JPA/native queries, Jakarta Bean Validation with RFC 7807 `ProblemDetail` errors, Redis fixed-window rate limiting, and production actuator exposure limited to `health,info` by default.
 - Detailed specification: [docs/SECURITY.md](docs/SECURITY.md).
+
+---
+
+## Hosted Deployment Notes & Known Limitations
+
+- **Live Deployment:** The hosted Vercel frontend (`https://geopulse-neon-ten.vercel.app`) and Railway backend (`https://charming-bravery-production-db122af6.up.railway.app`) run full authentication, provider verification, booking lifecycle, REST location updates, and WSS STOMP tracking on managed PostgreSQL.
+- **Managed Redis & Kafka on Free Tier:** Managed cloud Redis and Kafka are not provisioned on the hosted free tier; Railway runs with `KAFKA_LISTENER_AUTO_STARTUP=false` and PostgreSQL fallback (`/actuator/health/liveness` returns `200`, while `/actuator/health` reports `503` due to missing Redis). Full Redis caching/rate-limiting and Kafka outbox/consumer execution are verified locally via Docker Compose.
+- **Single-Instance STOMP Broker:** WebSocket STOMP uses Spring's in-memory simple broker; horizontal scaling beyond 1 API instance requires adding Redis Pub/Sub or an external STOMP broker relay.
+- **CI/CD & Test Scope:** GitHub Actions (`.github/workflows/ci.yml`) validates backend Maven tests/build, frontend typecheck/Vitest/build/`npm audit`, Docker image build, and secret hygiene on every push and PR; automated Playwright browser E2E against live containers is deferred post-MVP.
