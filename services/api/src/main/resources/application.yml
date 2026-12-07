@@ -119,6 +119,8 @@ geopulse:
     admin-email: ${BOOTSTRAP_ADMIN_EMAIL:}
     admin-password: ${BOOTSTRAP_ADMIN_PASSWORD:}
     admin-full-name: ${BOOTSTRAP_ADMIN_FULL_NAME:GeoPulse Admin}
+  demo:
+    password: ${GEOPULSE_DEMO_PASSWORD:}
   kafka:
     topics:
       booking-events: geopulse.booking.events

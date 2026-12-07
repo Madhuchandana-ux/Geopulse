@@ -4,12 +4,15 @@ import com.geopulse.booking.entity.BookingEntity;
 import com.geopulse.booking.entity.BookingStatus;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface BookingRepository extends JpaRepository<BookingEntity, UUID> {
+
+    Optional<BookingEntity> findByReferenceCode(String referenceCode);
 
     Page<BookingEntity> findByCustomerIdOrderByCreatedAtDesc(UUID customerId, Pageable pageable);
 
