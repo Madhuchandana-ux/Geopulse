@@ -3,11 +3,11 @@
 FROM eclipse-temurin:21-jdk-alpine AS builder
 WORKDIR /workspace
 
-COPY mvnw pom.xml ./
-COPY .mvn .mvn
+COPY services/api/mvnw services/api/pom.xml ./
+COPY services/api/.mvn .mvn
 RUN chmod +x mvnw
 
-COPY src src
+COPY services/api/src src
 RUN ./mvnw -B -DskipTests package
 
 FROM eclipse-temurin:21-jre-alpine AS runtime

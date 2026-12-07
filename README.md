@@ -124,7 +124,7 @@ Frontend serves on `http://localhost:5173` and proxies `/api` and `/ws` to `http
 ### 4. Production Backend Docker Image Build
 
 ```powershell
-docker build -t geopulse-api:local services/api
+docker build -f services/api/Dockerfile -t geopulse-api:local .
 ```
 
 ---
@@ -178,7 +178,7 @@ npm run build
 ## Deployment Instructions (Railway + Vercel)
 
 ### Backend on Railway (`railway.toml` + `services/api/Dockerfile`)
-1. Create a Railway project and connect this repository (`railway.toml` builds `services/api/Dockerfile` and probes `/actuator/health`).
+1. Create a Railway project and connect this repository with **Root Directory** set to `/` (repository root, the default). [`railway.toml`](railway.toml) sets **Dockerfile Path** to `services/api/Dockerfile` and probes `/actuator/health`.
 2. Add Railway **PostgreSQL** and **Redis** services, and provision a managed **Kafka** cluster (e.g., Confluent Cloud, Redpanda Serverless, or Upstash Kafka) with the 5 topics from `infra/docker/docker-compose.yml`.
 3. Configure Railway environment variables: `SPRING_PROFILES_ACTIVE=prod`, `DB_*`, `REDIS_*`, `KAFKA_*`, `JWT_SECRET` (32+ random bytes), `CORS_ALLOWED_ORIGINS`, `AUTH_COOKIE_SECURE=true`, `AUTH_COOKIE_SAME_SITE=Lax`, and `BOOTSTRAP_ADMIN_*`.
 
