@@ -136,12 +136,12 @@ What `.\scripts\start-local.ps1` does automatically:
 4. Automatically builds/rebuilds `services/api/target/api-0.1.0-SNAPSHOT.jar` when missing or stale, starts Spring Boot (`SPRING_PROFILES_ACTIVE=default,demo`) on `http://localhost:8080`, seeds idempotent local demo data, and starts Vite on `http://localhost:5173`.
 5. Verifies `/actuator/health` (`UP`) and `http://localhost:5173` (`200`) without printing secrets to terminal logs.
 
-### Interview Demo Accounts & Safe Credential Retrieval
+### Demo Accounts & Safe Credential Retrieval
 
 Demo seeding runs **only** when `SPRING_PROFILES_ACTIVE` includes `demo` (and is explicitly blocked if `prod` is active), reuses existing accounts cleanly, and reads `GEOPULSE_DEMO_PASSWORD` from gitignored `.env.local`:
 
 ```powershell
-# Retrieve your generated local demo password privately before an interview:
+# Retrieve your generated local demo password privately :
 Select-String -Path .env.local -Pattern "GEOPULSE_DEMO_PASSWORD|BOOTSTRAP_ADMIN"
 ```
 
@@ -154,10 +154,6 @@ Select-String -Path .env.local -Pattern "GEOPULSE_DEMO_PASSWORD|BOOTSTRAP_ADMIN"
 | **Provider (Online 3)** | `provider.online3@geopulse.local` | `Koramangala Swift Roadside & Locksmith` (`VERIFIED`, `ONLINE`, `12.9352, 77.6245`) |
 | **Provider (Offline)** | `provider.offline@geopulse.local` | `Jayanagar After-Hours Plumbing` (`VERIFIED`, `OFFLINE` — excluded from discovery) |
 | **Provider (Pending)** | `provider.pending@geopulse.local` | `HSR Metro Electrical & HVAC` (`PENDING` — ready for Admin verification) |
-
-### 5-Minute & 10-Minute Demo Walkthrough
-
-See **[INTERVIEW_DEMO.md](INTERVIEW_DEMO.md)** for the full **5-minute** and **10-minute** interview scripts, multi-browser role switching (`Regular` vs `Incognito`), expected UI/API outputs, architecture deep-dive, and failure troubleshooting.
 
 ### Database Backup & Restore (Local PostgreSQL)
 
@@ -335,13 +331,3 @@ docker run --rm --add-host=host.docker.internal:host-gateway `
 
 ---
 
-## Screenshots (Capturing Local Demo Visuals)
-
-No synthetic screenshots are checked into this repository. To capture verified screenshots from your running local demo (`http://localhost:5173`):
-1. Start the stack with `.\scripts\start-local.ps1`.
-2. Open two browser sessions (Regular browser window for Customer at `12.9716, 77.5946`; Incognito window for Provider or Admin).
-3. Capture real frames using Windows Snipping Tool (`Win + Shift + S`) or Chrome DevTools (`Ctrl + Shift + P` -> `Capture full size screenshot`) covering:
-   - Customer nearby Leaflet map search showing the 3 verified `ONLINE` markers
-   - Customer `Live Tracking · GP-DEMO-0002` map receiving live WebSocket STOMP updates
-   - Provider Console (`ONLINE` GPS sharing + `IN_PROGRESS` / `COMPLETED` controls)
-   - Admin Console (`Pending Providers` verification + `Analytics` & `Audit Logs` tabs)
